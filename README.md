@@ -210,7 +210,7 @@ Interactive OpenAPI 3.0 documentation with full request/response schemas and aut
 
 ## 🎥 Video Demonstration
 A complete walkthrough video meeting submission requirement #2 demonstrating automated tests execution and Swagger UI:
-- **Link**: [Watch Video Demo on Google Drive](https://drive.google.com/file/d/1n-waGWAgKgf3l-ljbPPgFubqHtu8_jIZ/view?usp=sharing)
+- **Link**: [Watch Video Demo on Google Drive](https://drive.google.com/file/d/1hUlnMC4Sl7y3G4Rt_G9zOBsuoH6zNUzo/view?usp=sharing)
 - **Contents**:
   1. Automated test suite execution (`npm test` — all 42 tests passing).
   2. Live interactive Swagger UI exploration (`/api-docs`), including endpoints, request/response models, and schemas.
