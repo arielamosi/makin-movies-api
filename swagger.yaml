@@ -1,0 +1,900 @@
+openapi: 3.0.3
+
+info:
+  title: Makin Movies API
+  description: |
+    A RESTful Movie Reviews API built with Node.js, Express, TypeScript and MongoDB.
+
+    ## Authentication
+    Protected endpoints require a **Bearer JWT** token in the `Authorization` header.
+    Obtain a token via `POST /auth/register` or `POST /auth/login`.
+
+    ## Roles
+    | Role  | Capabilities |
+    |-------|-------------|
+    | `user`  | Read movies & reviews, write/edit/delete **own** reviews |
+    | `admin` | All user capabilities + create/edit/delete **any** movie and **any** review |
+
+  version: "1.0.0"
+  contact:
+    name: Makin Movies Team
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+
+tags:
+  - name: Auth
+    description: User registration, login and profile
+  - name: Movies
+    description: Movie catalogue management
+  - name: Reviews
+    description: Movie reviews and rating calculations
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Security scheme
+# ─────────────────────────────────────────────────────────────────────────────
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # Reusable schemas
+  # ───────────────────────────────────────────────────────────────────────────
+  schemas:
+
+    # ── Users ──
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          example: John Doe
+        email:
+          type: string
+          format: email
+          example: john@example.com
+        password:
+          type: string
+          minLength: 6
+          example: password123
+        role:
+          type: string
+          enum: [user, admin]
+          default: user
+          example: user
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: john@example.com
+        password:
+          type: string
+          minLength: 1
+          example: password123
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          example: 663f1a2b4e3d2c1a0b9f8e7d
+        _id:
+          type: string
+          example: 663f1a2b4e3d2c1a0b9f8e7d
+        name:
+          type: string
+          example: John Doe
+        email:
+          type: string
+          format: email
+          example: john@example.com
+        role:
+          type: string
+          enum: [user, admin]
+          example: user
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        token:
+          type: string
+          description: Signed JWT (expires in 7 days by default)
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+
+    # ── Movies ──
+    CreateMovieRequest:
+      type: object
+      required: [title, releaseYear, genre, director, cast, description]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          example: The Matrix
+        releaseYear:
+          type: integer
+          minimum: 1888
+          example: 1999
+        genre:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          example: [Action, Sci-Fi]
+        director:
+          type: string
+          minLength: 1
+          example: The Wachowskis
+        cast:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          example: [Keanu Reeves, Laurence Fishburne]
+        description:
+          type: string
+          minLength: 1
+          example: A computer hacker learns about the true nature of reality.
+
+    UpdateMovieRequest:
+      type: object
+      description: All fields are optional; supply only those you want to change.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          example: The Matrix Reloaded
+        releaseYear:
+          type: integer
+          minimum: 1888
+          example: 2003
+        genre:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          example: [Action, Sci-Fi]
+        director:
+          type: string
+          minLength: 1
+          example: The Wachowskis
+        cast:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          example: [Keanu Reeves, Carrie-Anne Moss]
+        description:
+          type: string
+          minLength: 1
+          example: Neo and his allies race against time before Zion is destroyed.
+
+    Movie:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 663f1a2b4e3d2c1a0b9f8e7d
+        title:
+          type: string
+          example: The Matrix
+        releaseYear:
+          type: integer
+          example: 1999
+        genre:
+          type: array
+          items:
+            type: string
+          example: [Action, Sci-Fi]
+        director:
+          type: string
+          example: The Wachowskis
+        cast:
+          type: array
+          items:
+            type: string
+          example: [Keanu Reeves, Laurence Fishburne]
+        description:
+          type: string
+          example: A computer hacker learns about the true nature of reality.
+        averageRating:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 10
+          description: Recalculated automatically after every review mutation (rounded to 1 decimal)
+          example: 8.5
+        reviewCount:
+          type: integer
+          minimum: 0
+          description: Total number of reviews for this movie
+          example: 4
+        createdBy:
+          type: string
+          description: ObjectId of the admin user who created this movie entry
+          example: 663f1a2b4e3d2c1a0b9f8e7a
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    MovieListResponse:
+      type: object
+      properties:
+        movies:
+          type: array
+          items:
+            $ref: '#/components/schemas/Movie'
+        total:
+          type: integer
+          description: Total number of movies matching the filter
+          example: 42
+        page:
+          type: integer
+          description: Current page number
+          example: 1
+        totalPages:
+          type: integer
+          description: Total number of pages
+          example: 5
+
+    # ── Reviews ──
+    CreateReviewRequest:
+      type: object
+      required: [rating, text]
+      properties:
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 10
+          description: Numeric rating from 1 (worst) to 10 (best)
+          example: 8
+        text:
+          type: string
+          minLength: 1
+          description: Free-text review content
+          example: A mind-bending masterpiece of science fiction.
+
+    UpdateReviewRequest:
+      type: object
+      description: At least one of `rating` or `text` must be provided.
+      properties:
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 10
+          example: 9
+        text:
+          type: string
+          minLength: 1
+          example: On reflection, an absolute masterpiece. 10/10 on rewatch.
+
+    Review:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 663f1a2b4e3d2c1a0b9f8e7e
+        movie:
+          type: string
+          description: ObjectId of the movie being reviewed
+          example: 663f1a2b4e3d2c1a0b9f8e7d
+        user:
+          type: object
+          description: Populated user reference (name only)
+          properties:
+            _id:
+              type: string
+              example: 663f1a2b4e3d2c1a0b9f8e7f
+            name:
+              type: string
+              example: John Doe
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 10
+          example: 8
+        text:
+          type: string
+          example: A mind-bending masterpiece of science fiction.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    DeleteResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Movie and associated reviews deleted
+
+    # ── Errors ──
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Not authorized, no token
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Paths
+# ─────────────────────────────────────────────────────────────────────────────
+paths:
+
+  # ============================================================
+  # AUTH
+  # ============================================================
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new user
+      description: |
+        Creates a new account and returns the user object (without password) plus a signed JWT.
+        The `role` field defaults to `user` when omitted.
+        Emails are stored **case-insensitively** (lowercased by MongoDB); duplicate emails return 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            examples:
+              regular_user:
+                summary: Register as a regular user
+                value:
+                  name: John Doe
+                  email: john@example.com
+                  password: password123
+              admin_user:
+                summary: Register as an admin
+                value:
+                  name: Admin User
+                  email: admin@example.com
+                  password: adminpass123
+                  role: admin
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Validation error — missing or invalid fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Name is required
+        '409':
+          description: Email already in use
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: User already exists with this email
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login with email and password
+      description: |
+        Authenticates an existing user and returns a JWT.
+        Returns 401 for wrong password **or** unknown email (generic message to prevent user enumeration).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: john@example.com
+              password: password123
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Validation error — missing email or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Invalid email or password
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current authenticated user profile
+      description: Returns the profile of the user identified by the Bearer token. Password is never included.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                no_token:
+                  value:
+                    message: Not authorized, no token
+                bad_token:
+                  value:
+                    message: Not authorized, token failed
+
+  # ============================================================
+  # MOVIES
+  # ============================================================
+
+  /movies:
+    get:
+      tags: [Movies]
+      summary: List all movies (paginated, filterable)
+      description: |
+        Returns a paginated list of movies. All query parameters are optional and combinable.
+
+        | Parameter | Filter behaviour |
+        |-----------|-----------------|
+        | `q`       | Full-text search across `title`, `description`, and `director` (case-insensitive regex) |
+        | `genre`   | Exact match on any element of the `genre` array |
+        | `year`    | Exact match on `releaseYear` |
+        | `director`| Case-insensitive partial match on `director` |
+        | `page`    | Page number (default: 1) |
+        | `limit`   | Items per page (default: 10) |
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+          description: Full-text search query (matches title, description, director)
+          example: Matrix
+        - name: genre
+          in: query
+          schema:
+            type: string
+          description: Filter by genre (exact element match)
+          example: Action
+        - name: year
+          in: query
+          schema:
+            type: integer
+          description: Filter by release year
+          example: 1999
+        - name: director
+          in: query
+          schema:
+            type: string
+          description: Filter by director name (partial, case-insensitive)
+          example: Nolan
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+          description: Page number for pagination
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+          description: Number of results per page
+      responses:
+        '200':
+          description: Paginated movie list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovieListResponse'
+
+    post:
+      tags: [Movies]
+      summary: Create a new movie
+      description: |
+        **Admin only.** Adds a new movie to the catalogue.
+        The `createdBy` field is automatically set to the authenticated admin's user ID.
+        `averageRating` and `reviewCount` default to `0`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMovieRequest'
+            example:
+              title: The Matrix
+              releaseYear: 1999
+              genre: [Action, Sci-Fi]
+              director: The Wachowskis
+              cast: [Keanu Reeves, Laurence Fishburne]
+              description: A computer hacker learns about the true nature of reality.
+      responses:
+        '201':
+          description: Movie created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Movie'
+        '400':
+          description: Validation error — missing or invalid fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Authenticated user is not an admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Access denied: Admins only
+
+  /movies/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: MongoDB ObjectId of the movie
+        example: 663f1a2b4e3d2c1a0b9f8e7d
+
+    get:
+      tags: [Movies]
+      summary: Get a single movie by ID
+      description: Returns all movie fields including `averageRating`, `reviewCount`, and `createdBy`.
+      responses:
+        '200':
+          description: Movie found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Movie'
+        '404':
+          description: Movie not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Movie not found
+
+    put:
+      tags: [Movies]
+      summary: Update a movie's details
+      description: |
+        **Admin only.** Partially updates a movie. Only the fields provided in the request body are changed.
+        The updated document is returned.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMovieRequest'
+            example:
+              title: The Matrix Reloaded
+              releaseYear: 2003
+      responses:
+        '200':
+          description: Movie updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Movie'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Not an admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Movie not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      tags: [Movies]
+      summary: Delete a movie and all its reviews
+      description: |
+        **Admin only.** Permanently removes the movie and **cascade-deletes** all associated reviews.
+        `averageRating` and `reviewCount` on the movie no longer exist after deletion.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Movie and its reviews deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResponse'
+              example:
+                message: Movie and associated reviews deleted
+        '401':
+          description: No or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Not an admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Movie not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ============================================================
+  # REVIEWS
+  # ============================================================
+
+  /movies/{movieId}/reviews:
+    parameters:
+      - name: movieId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: MongoDB ObjectId of the parent movie
+        example: 663f1a2b4e3d2c1a0b9f8e7d
+
+    get:
+      tags: [Reviews]
+      summary: Get all reviews for a movie
+      description: |
+        Returns a paginated list of reviews for the given movie.
+        Each review includes the reviewer's **name** (populated from the User collection).
+        Results are sorted newest-first.
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+          description: Page number
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+          description: Reviews per page
+      responses:
+        '200':
+          description: Array of reviews for the movie
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Review'
+
+    post:
+      tags: [Reviews]
+      summary: Add a review to a movie
+      description: |
+        **Authenticated users only.** Adds a numeric rating (1–10) and free-text review for a movie.
+
+        **Business rules:**
+        - A user can submit **at most one review per movie** (enforced by a unique MongoDB index on `{movie, user}`).
+          A second attempt returns **409 Conflict**.
+        - After insertion the movie's `averageRating` and `reviewCount` are recalculated automatically
+          using a MongoDB aggregation pipeline (`$avg`).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReviewRequest'
+            example:
+              rating: 8
+              text: A mind-bending masterpiece of science fiction.
+      responses:
+        '201':
+          description: Review created; movie stats updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          description: Validation error — missing rating or text
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Movie not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: User has already reviewed this movie
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Duplicate field value entered
+
+  /reviews/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: MongoDB ObjectId of the review
+        example: 663f1a2b4e3d2c1a0b9f8e7e
+
+    put:
+      tags: [Reviews]
+      summary: Update a review
+      description: |
+        **Owner only.** Updates the `rating` and/or `text` of an existing review.
+        At least one field must be provided.
+        After update, the parent movie's `averageRating` and `reviewCount` are recalculated.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReviewRequest'
+            example:
+              rating: 9
+              text: On rewatch, an absolute masterpiece. Changed my mind.
+      responses:
+        '200':
+          description: Review updated; movie stats recalculated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          description: Validation error — no fields provided or invalid value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Authenticated user is not the review owner
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Not authorized to update this review
+        '404':
+          description: Review not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      tags: [Reviews]
+      summary: Delete a review
+      description: |
+        **Owner or Admin.** Permanently removes a review.
+        After deletion, the parent movie's `averageRating` and `reviewCount` are recalculated.
+        If the deleted review was the last one, `averageRating` resets to `0` and `reviewCount` to `0`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Review deleted; movie stats recalculated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResponse'
+              example:
+                message: Review deleted
+        '401':
+          description: No or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Authenticated user is neither the owner nor an admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Not authorized to delete this review
+        '404':
+          description: Review not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
