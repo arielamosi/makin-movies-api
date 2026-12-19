@@ -209,7 +209,7 @@ Interactive OpenAPI 3.0 documentation with full request/response schemas and aut
 ---
 
 ## 🎥 Video Demonstration
-A genuine walkthrough video (~1m 24s) meeting submission requirement #2 demonstrating live automated test execution and the running Swagger UI:
+A genuine walkthrough video (~1m 10s) meeting submission requirement #2 demonstrating live automated test execution and the running Swagger UI:
 - **Direct Video Link**: [Download / Watch Demo Video (`demo.mp4`)](https://github.com/arielamosi/makin-movies-api/releases/download/demo-video/demo.mp4) ([GitHub Release page](https://github.com/arielamosi/makin-movies-api/releases/tag/demo-video))
 - **Contents**:
   1. Live terminal recording of `npm test` (all 3 test suites / 42 tests running and passing against `mongodb-memory-server`).
